@@ -17,6 +17,42 @@
     } catch (e) { return iso; }
   }
 
+  /* =========================================================
+     SUPPRESSION
+     La base ne renvoie aucune erreur si la suppression est
+     interdite : elle renvoie simplement 0 ligne supprimée.
+     On vérifie donc le résultat pour prévenir le patron.
+     ========================================================= */
+  function verifierSuppression(res) {
+    if (res.error) {
+      console.error("Erreur suppression notifs:", res.error);
+      window.alert("Suppression impossible. Réessayez dans un instant.");
+      return false;
+    }
+    if (!res.data || res.data.length === 0) {
+      window.alert("Suppression refusée par la base. Il faut d'abord exécuter le SQL de suppression dans Supabase.");
+      return false;
+    }
+    return true;
+  }
+
+  function supprimerUne(n) {
+    if (!window.confirm("Supprimer cette notification ?")) { return; }
+    sb.from("notifications_patron").delete().eq("id", n.id).select("id").then(function (res) {
+      verifierSuppression(res);
+      chargerNotifications();
+    });
+  }
+
+  // Supprime toutes les alertes déjà vues (les non vues sont conservées)
+  function supprimerLesVues() {
+    if (!window.confirm("Supprimer toutes les notifications déjà vues ?\n\nLes notifications non vues sont conservées.")) { return; }
+    sb.from("notifications_patron").delete().eq("lu", true).select("id").then(function (res) {
+      verifierSuppression(res);
+      chargerNotifications();
+    });
+  }
+
   function chargerNotifications() {
     sb.from("notifications_patron")
       .select("*")
@@ -29,6 +65,7 @@
         }
         var notifs = res.data || [];
         var nonLues = notifs.filter(function (n) { return !n.lu; });
+        var lues = notifs.filter(function (n) { return n.lu; });
 
         if (compteur) {
           compteur.textContent = nonLues.length;
@@ -49,6 +86,17 @@
             return;
           }
 
+          // Bouton pour nettoyer d'un coup toutes les alertes déjà vues
+          if (lues.length > 0) {
+            var btnToutes = document.createElement("button");
+            btnToutes.className = "btn btn-small btn-ghost";
+            btnToutes.type = "button";
+            btnToutes.textContent = "Supprimer toutes les alertes vues (" + lues.length + ")";
+            btnToutes.style.marginBottom = "12px";
+            btnToutes.onclick = supprimerLesVues;
+            liste.appendChild(btnToutes);
+          }
+
           notifs.forEach(function (n) {
             var div = document.createElement("div");
             div.className = "alerte-item" + (n.lu ? " is-read" : "");
@@ -65,6 +113,13 @@
             info.appendChild(date);
             div.appendChild(info);
 
+            // Zone des boutons à droite : "J'ai vu" (si non lu) + "Supprimer"
+            var actions = document.createElement("div");
+            actions.style.display = "flex";
+            actions.style.alignItems = "center";
+            actions.style.gap = "10px";
+            actions.style.flexWrap = "wrap";
+
             if (!n.lu) {
               var btnVu = document.createElement("button");
               btnVu.className = "btn btn-small btn-primary";
@@ -75,15 +130,24 @@
                   chargerNotifications();
                 });
               };
-              div.appendChild(btnVu);
+              actions.appendChild(btnVu);
             } else {
               var vuTxt = document.createElement("span");
               vuTxt.style.opacity = "0.6";
               vuTxt.style.fontSize = "0.85rem";
               vuTxt.textContent = "Vu ✓";
-              div.appendChild(vuTxt);
+              actions.appendChild(vuTxt);
             }
 
+            var btnSuppr = document.createElement("button");
+            btnSuppr.className = "btn btn-small btn-ghost";
+            btnSuppr.type = "button";
+            btnSuppr.textContent = "Supprimer";
+            btnSuppr.setAttribute("aria-label", "Supprimer cette notification");
+            btnSuppr.onclick = function () { supprimerUne(n); };
+            actions.appendChild(btnSuppr);
+
+            div.appendChild(actions);
             liste.appendChild(div);
           });
         }
